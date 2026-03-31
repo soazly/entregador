@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Dashboard Entregador PRO</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: 'Segoe UI', sans-serif;
+      background: linear-gradient(180deg, #0f172a, #020617);
+      color: #e2e8f0;
+    }
+
+    header {
+      padding: 20px;
+      text-align: center;
+      font-size: 22px;
+      font-weight: bold;
+    }
+
+    .container { padding: 15px; }
+
+    .card {
+      background: rgba(30,41,59,0.7);
+      backdrop-filter: blur(10px);
+      border-radius: 20px;
+      padding: 15px;
+      margin-bottom: 15px;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+    }
+
+    input, button {
+      width: 100%;
+      padding: 12px;
+      margin-top: 8px;
+      border-radius: 12px;
+      border: none;
+      font-size: 15px;
+    }
+
+    input { background: #020617; color: white; }
+
+    button {
+      background: linear-gradient(90deg, #22c55e, #16a34a);
+      color: white;
+      font-weight: bold;
+    }
+
+    .resumo-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      align-items: stretch;
+    }
+
+    .col-esquerda {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .mini-card {
+      padding: 10px;
+      border-radius: 12px;
+      background: rgba(2,6,23,0.6);
+    }
+
+    .lucro-card {
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      border-radius: 16px;
+      background: linear-gradient(135deg, #22c55e, #3b82f6);
+      color: white;
+      font-size: 18px;
+    }
+
+    .big {
+      font-size: 24px;
+      font-weight: bold;
+      margin-top: 5px;
+    }
+
+    .ganho { color: #22c55e; }
+    .gasto { color: #ef4444; }
+
+    .list-item {
+      display: flex;
+      justify-content: space-between;
+      padding: 10px 0;
+      border-bottom: 1px solid #334155;
+      font-size: 14px;
+    }
+
+    #graficoContainer {
+      max-height: 0;
+      overflow: hidden;
+      transition: max-height 0.5s ease, opacity 0.5s ease;
+      opacity: 0;
+    }
+
+    #graficoContainer.active {
+      max-height: 400px;
+      opacity: 1;
+    }
+
+    canvas { margin-top: 10px; }
+
+  </style>
+</head>
+<body>
+
+<header>🚀 Dashboard Entregador PRO</header>
+
+<div class="container">
+
+  <!-- BOTÃO GRÁFICO -->
+  <div class="card">
+    <button onclick="toggleGrafico()">📈 Ver evolução mensal</button>
+    <div id="graficoContainer">
+      <canvas id="grafico"></canvas>
+    </div>
+  </div>
+
+  <!-- GANHOS -->
+  <div class="card">
+    <h3>💰 Registrar Noite</h3>
+    <input type="date" id="date">
+    <input type="number" id="ganho" placeholder="Quanto você fez na noite (R$)">
+    <button onclick="addGanho()">Salvar Ganho</button>
+  </div>
+
+  <!-- GASTOS -->
+  <div class="card">
+    <h3>⛽ Gastos da Moto</h3>
+    <input type="text" id="descGasto" placeholder="Ex: Gasolina, óleo">
+    <input type="number" id="valorGasto" placeholder="Valor (R$)">
+    <button onclick="addGasto()">Adicionar Gasto</button>
+  </div>
+
+  <!-- RESUMO -->
+  <div class="card">
+    <h3>📊 Resumo Total</h3>
+
+    <div class="resumo-grid">
+      <!-- ESQUERDA -->
+      <div class="col-esquerda">
+        <div class="mini-card">
+          Ganhos
+          <div class="big ganho" id="totalGanho">R$0</div>
+        </div>
+        <div class="mini-card">
+          Gastos
+          <div class="big gasto" id="totalGasto">R$0</div>
+        </div>
+      </div>
+
+      <!-- DIREITA -->
+      <div class="lucro-card">
+        Lucro
+        <div class="big" id="lucro">0</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- HISTÓRICO GANHOS -->
+  <div class="card">
+    <h3>📅 Histórico de Noites</h3>
+    <div id="listaGanhos"></div>
+  </div>
+
+  <!-- HISTÓRICO GASTOS -->
+  <div class="card">
+    <h3>🧾 Histórico de Gastos</h3>
+    <div id="listaGastos"></div>
+  </div>
+
+</div>
+
+<script>
+  let ganhos = JSON.parse(localStorage.getItem('ganhos')) || [];
+  let gastos = JSON.parse(localStorage.getItem('gastos')) || [];
+  let chart;
+
+  function formatarData(dataISO) {
+    const [ano, mes, dia] = dataISO.split('-');
+    return `${dia}/${mes}/${ano}`;
+  }
+
+  function addGanho() {
+    const date = document.getElementById('date').value;
+    const valor = parseFloat(document.getElementById('ganho').value);
+
+    if (!date || isNaN(valor)) return alert('Preencha tudo');
+
+    ganhos.push({ date, valor });
+    localStorage.setItem('ganhos', JSON.stringify(ganhos));
+    render();
+  }
+
+  function addGasto() {
+    const desc = document.getElementById('descGasto').value;
+    const valor = parseFloat(document.getElementById('valorGasto').value);
+
+    if (!desc || isNaN(valor)) return alert('Preencha tudo');
+
+    gastos.push({ desc, valor });
+    localStorage.setItem('gastos', JSON.stringify(gastos));
+    render();
+  }
+
+  function gerarDadosMensais() {
+    let meses = {};
+
+    ganhos.forEach(g => {
+      const [ano, mes] = g.date.split('-');
+      const chave = `${mes}/${ano}`;
+
+      if (!meses[chave]) meses[chave] = { ganho: 0 };
+      meses[chave].ganho += g.valor;
+    });
+
+    gastos.forEach(g => {
+      const hoje = new Date();
+      const chave = `${String(hoje.getMonth()+1).padStart(2,'0')}/${hoje.getFullYear()}`;
+
+      if (!meses[chave]) meses[chave] = { ganho: 0 };
+      meses[chave].ganho -= g.valor;
+    });
+
+    const labels = Object.keys(meses);
+    const valores = labels.map(m => meses[m].ganho);
+
+    return { labels, valores };
+  }
+
+  function toggleGrafico() {
+    const container = document.getElementById('graficoContainer');
+
+    container.classList.toggle('active');
+
+    if (container.classList.contains('active')) {
+      const { labels, valores } = gerarDadosMensais();
+
+      if (chart) chart.destroy();
+
+      chart = new Chart(document.getElementById('grafico'), {
+        type: 'line',
+        data: {
+          labels,
+          datasets: [{
+            label: 'Lucro por mês',
+            data: valores,
+            borderColor: '#22c55e',
+            backgroundColor: 'rgba(34,197,94,0.2)',
+            tension: 0.4,
+            fill: true
+          }]
+        },
+        options: {
+          plugins: {
+            legend: { display: false }
+          },
+          scales: {
+            x: { ticks: { color: '#94a3b8' } },
+            y: { ticks: { color: '#94a3b8' } }
+          }
+        }
+      });
+    }
+  }
+
+  function render() {
+    let totalGanho = 0;
+    let totalGasto = 0;
+
+    const listaGanhos = document.getElementById('listaGanhos');
+    const listaGastos = document.getElementById('listaGastos');
+
+    listaGanhos.innerHTML = '';
+    listaGastos.innerHTML = '';
+
+    ganhos.forEach(g => {
+      totalGanho += g.valor;
+      const div = document.createElement('div');
+      div.className = 'list-item';
+      div.innerHTML = `<span>${formatarData(g.date)}</span><span class="ganho">+R$${g.valor}</span>`;
+      listaGanhos.appendChild(div);
+    });
+
+    gastos.forEach(g => {
+      totalGasto += g.valor;
+      const div = document.createElement('div');
+      div.className = 'list-item';
+      div.innerHTML = `<span>${g.desc}</span><span class="gasto">-R$${g.valor}</span>`;
+      listaGastos.appendChild(div);
+    });
+
+    document.getElementById('totalGanho').innerText = 'R$' + totalGanho.toFixed(2);
+    document.getElementById('totalGasto').innerText = 'R$' + totalGasto.toFixed(2);
+    document.getElementById('lucro').innerText = (totalGanho - totalGasto).toFixed(2);
+  }
+
+  render();
+</script>
+
+</body>
+</html>
